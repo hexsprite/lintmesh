@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Linter, LinterOptions, LinterResult, Issue, Severity } from './interface.js';
 import { exec } from '../utils/exec.js';
+import { nativeFailure } from '../utils/native-failure.js';
 
 interface OxlintLabel {
   label?: string;
@@ -89,7 +90,7 @@ export class OxlintAdapter implements Linter {
     if (result.timedOut) {
       return {
         success: false,
-        error: new Error(`Oxlint timed out after ${options.timeout}ms`),
+        error: nativeFailure(`Oxlint timed out after ${options.timeout}ms`, result),
         issues: [],
         filesProcessed: 0,
         durationMs: Date.now() - startTime,
@@ -97,6 +98,9 @@ export class OxlintAdapter implements Linter {
     }
 
     try {
+      if (result.exitCode !== 0 && !result.stdout.trim()) {
+        throw new Error('Oxlint exited without JSON output');
+      }
       const issues = this.parseOutput(result.stdout, options.cwd);
       return {
         success: true,
@@ -107,7 +111,7 @@ export class OxlintAdapter implements Linter {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error : new Error(String(error)),
+        error: nativeFailure(error instanceof Error ? error.message : String(error), result),
         issues: [],
         filesProcessed: 0,
         durationMs: Date.now() - startTime,
